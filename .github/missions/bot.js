@@ -181,7 +181,31 @@ function controlerTag(nom, pseudo, p) {
         if (!sujets(`origin/develop..${ref}`).some((x) => RE.casse.test(x))) return `Le tag \`${nom}\` est posé trop tôt : faites d'abord la mission 8.`;
         return null;
     }
-    return `Le tag \`${nom}\` ne correspond pas à la version attendue. Recalculez : version de départ \`v${p.depart.join('.')}\`, puis l'incrément imposé par vos commits.`;
+    return `Le tag \`${nom}\` ne correspond pas à la version attendue. ${ecart(nom, p)}Recalculez : version de départ \`v${p.depart.join('.')}\`, puis l'incrément imposé par vos commits.`;
+}
+
+const existeTag = (t) => git('rev-parse', '-q', '--verify', `refs/tags/${t}`) !== null;
+
+// Tag faux : dire quelle règle du versionnage sémantique a été mal appliquée, sans donner la version
+function ecart(nom, p) {
+    const v = nom.replace(/^v/, '').split('-')[0].split('.').map(Number);
+    const [M, m, c] = p.depart;
+    const t1 = p.t1.replace(/^v/, '').split('-')[0].split('.').map(Number);
+    const eg = (a, b) => a.join('.') === b.join('.');
+    // Mission 9 : on repart du tag de la mission 5
+    if (existeTag(p.t1)) {
+        if (eg(v, t1)) return 'C\'est le tag de la mission 5 : il faut l\'augmenter. ';
+        if (v[0] === t1[0]) return 'Un commit avec `!` casse la compatibilité : c\'est le MAJEUR qui augmente. ';
+        if (v[0] === t1[0] + 1 && (v[1] || v[2])) return 'Le MAJEUR augmente bien, mais MINEUR et CORRECTIF repartent à 0. ';
+        if (v[0] > t1[0] + 1) return 'On augmente d\'un seul cran par version, même avec plusieurs commits. ';
+        return '';
+    }
+    if (eg(v, p.depart)) return 'C\'est votre version de départ : il faut l\'augmenter. ';
+    if (eg(v, [M, m, c + 1])) return 'Vous avez appliqué l\'incrément d\'un `fix`. Vos commits contiennent aussi un `feat` : c\'est l\'incrément le plus fort qui compte. ';
+    if (v[0] === M && v[1] === m + 1 && v[2] !== 0) return 'Le MINEUR augmente bien, mais le CORRECTIF repart à 0 (on n\'additionne pas les commits). ';
+    if (v[0] === M && v[1] > m + 1) return 'On augmente d\'un seul cran par version, même avec plusieurs commits `feat`. ';
+    if (v[0] > M) return 'Le MAJEUR n\'augmente qu\'avec un changement incompatible (`!`), et vous n\'en avez pas encore fait. ';
+    return '';
 }
 
 // ---------------------------------------------------------------- principal
